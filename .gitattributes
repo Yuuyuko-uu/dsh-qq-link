@@ -1,0 +1,6 @@
+# 仓库里一律用 LF 存（issue #44）。
+#
+# 1.6.8 有一次把 lib/host.js 和 CHANGELOG.md 整份存成了 CRLF ——
+# 之后每条 PR 都是全文件冲突（#43 就这么卡住了）。
+# `eol=lf` 之后，不管谁的编辑器 / autocrlf 怎么设，进仓库的一律是 LF。
+* text=auto eol=lf

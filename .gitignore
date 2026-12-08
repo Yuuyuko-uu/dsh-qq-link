@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 Thumbs.db
 开发者备忘.md
+# 发版前 npm pack 出来的包，别进仓库
+*.tgz

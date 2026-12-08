@@ -129,6 +129,44 @@ test('base64 本身就是空的 → 要留下原因，别当成功', async () =>
   assert.ok(原因.some((x) => x.includes('base64')), JSON.stringify(原因))
 })
 
+// ⭐ 1.7.0：代理关了 / 换节点的那几秒，全局 fetch 一律 ECONNREFUSED ——
+//   DSH 带着 NODE_USE_ENV_PROXY=1 跑，行走代理；这条就是那次（2026-12-02 17:00）的回归。
+test('代理挂了（fetch 全 ECONNREFUSED）→ 绕开代理直连，图照样拿到', async () => {
+  const 原fetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    const e = new Error('fetch failed')
+    e.cause = { code: 'ECONNREFUSED' }
+    throw e
+  }
+  try {
+    const 原因 = []
+    const b = await 取图字节({ url: 好地址 }, 原因)
+    assert.ok(b && b.length, '直连兜底应该把图拿回来：' + JSON.stringify(原因))
+    assert.deepEqual(b, 图)
+    assert.ok(原因.some((x) => x.includes('改直连拿到了')), '原因里要写清是改直连拿到的：' + JSON.stringify(原因))
+  } finally {
+    globalThis.fetch = 原fetch
+  }
+})
+
+test('代理挂了、直连也连不上 → 两边的原因都要留下', async () => {
+  const 原fetch = globalThis.fetch
+  globalThis.fetch = async () => {
+    const e = new Error('fetch failed')
+    e.cause = { code: 'ECONNREFUSED' }
+    throw e
+  }
+  try {
+    const 原因 = []
+    const b = await 取图字节({ url: 死地址 }, 原因)
+    assert.equal(b, null)
+    assert.ok(原因.some((x) => x.includes('抓不下')), '缺「原地址抓不下」：' + JSON.stringify(原因))
+    assert.ok(原因.some((x) => x.includes('直连也不行')), '缺「直连也不行」：' + JSON.stringify(原因))
+  } finally {
+    globalThis.fetch = 原fetch
+  }
+})
+
 test.after(() => {
   图服.close()
   猫服.close()
