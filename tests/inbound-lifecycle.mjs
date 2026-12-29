@@ -36,8 +36,13 @@ async function fixture() {
     const calls = [], offs = []; let tick, follow = async () => {}, flush = async () => {}
     const agent = { session: { id: 'session-X' }, followup: m => { calls.push(m); return follow(m) } }
     host.apply({ effect(fn) { offs.push(fn()) }, on: () => () => {}, webServer: { register() {} },
-      interval(fn) { tick = fn; return () => {} }, agents: { get: () => agent },
-      sessions: { flush: () => flush() }, logger: { info() {} }, get() {} })
+      // ⭐ 1.7.2：DSH 0.4 里 timer 键迁到 std:timer —— 假宿主两个键都提供
+      get(key) {
+        if (key === 'std:timer' || key === 'timer') return { interval(fn) { tick = fn; return () => {} } }
+        return undefined
+      },
+      agents: { get: () => agent },
+      sessions: { flush: () => flush() }, logger: { info() {} } })
     const instance = { calls, tick: () => tick(), dispose: () => offs.forEach(fn => fn?.()), follow: fn => { follow = fn }, flush: fn => { flush = fn } }
     instances.push(instance); return instance
   }

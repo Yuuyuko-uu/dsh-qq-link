@@ -107,8 +107,8 @@ globalThis.fetch = async (url, 选项) => {
   if (u.includes('get_forward_msg')) {
     转发拉取次数 += 1
     const 是谁 = JSON.stringify(体)
-    const 内层 = 是谁.includes('fw-inner')
-    const 深层 = 是谁.includes('fw-deep')
+    const 内层 = /fw-inner/.test(是谁)
+    const 深层 = /fw-deep/.test(是谁)
     return { json: async () => ({ status: 'ok', retcode: 0, data: { messages: (深层 ? 深层节点 : (内层 ? 内层节点 : 转发节点)) || [] } }) }
   }
   发了.push({ url: u, 体 })
@@ -121,9 +121,12 @@ const 模 = await import(new URL('../lib/host.js', import.meta.url).href + '?v='
 
 // ---------- 纯函数 ----------
 报('名字导出', 模.name === 'qq-bridge', 模.name)
-报('inject 只列离不开的服务（sessionTitle 缺了也不该卡住插件）',
-  Array.isArray(模.inject) && 模.inject.join() === 'agents,sessions,webServer,timer,workspaceRegistry,attachments,tools'
-    && !模.inject.includes('sessionTitle'), String(模.inject))
+// ⭐ 1.7.2（DSH 0.4）：timer 从 inject 里拿掉了 —— 0.4 里服务键迁到 std:timer，
+//   写旧键会 pending，写新键又会让 0.3 及以前 pending；改成运行时哪个有用哪个。
+报('inject 只列离不开的服务（timer / sessionTitle 缺了都不该卡住插件）',
+  Array.isArray(模.inject) && 模.inject.join() === 'agents,sessions,webServer,workspaceRegistry,attachments,tools'
+    && !模.inject.includes('sessionTitle') && !模.inject.includes('timer') && !模.inject.includes('std:timer'),
+  String(模.inject))
 
 const 块 = (type, text) => ({ type, text })
 const 正文 = 模.提取正文({ content: [块('reasoning', '想一下'), 块('text', '第一条\n第二条'), 块('image', ''), 块('text', '第三条')] })
@@ -211,8 +214,13 @@ const ctx = {
   logger: { info: (t) => { try { (globalThis.__桥日志 ||= []).push(String(t)) } catch {} } },
   agents: { get: (id) => (String(id) === 'session-X' ? (X活着 ? 假agent : undefined) : (String(id) === 'session-G' ? (G活着 ? 假群agent : undefined) : undefined)) },
   sessions: { flush: async () => {} },
-  interval: (fn) => { 轮询回调 = fn; return () => {} },
-  get: (名) => (名 === 'connection' ? 假连接 : undefined),
+  // ⭐ 1.7.2（DSH 0.4）：timer 服务键迁到 std:timer —— 假宿主两个键都提供，哪个有用哪个
+  interval: undefined,
+  get: (名) => {
+    if (名 === 'connection') return 假连接
+    if (名 === 'std:timer' || 名 === 'timer') return { interval: (fn) => { 轮询回调 = fn; return () => {} } }
+    return undefined
+  },
 }
 
 // ⭐ 1.5.0：管理接口那道门（默认给 undefined = 宿主说「这个请求没问题」）
@@ -1298,10 +1306,11 @@ const r8 = await 闸6.execute({ reply: false, reason: '在跟别人聊' })
 }
 
 // ⭐ 1.0.3（issue #13）①：转发套三层，第三层也要看得到
+// ⭐ 1.7.0 之后成功也缓存（10 分钟），fw-inner 在前面的测试里已经进过缓存 —— 这组用全新的一套 id。
 {
   深层节点 = [{ sender: { nickname: '阿戊' }, content: [{ type: 'text', data: { text: '第三层的话' } }] }]
-  内层节点 = [{ sender: { nickname: '阿丙' }, content: [{ type: 'forward', data: { id: 'fw-deep' } }] }]
-  转发节点 = [{ sender: { nickname: '阿甲' }, content: [{ type: 'forward', data: { id: 'fw-inner' } }] }]
+  内层节点 = [{ sender: { nickname: '阿丙' }, content: [{ type: 'forward', data: { id: 'fw-deep-3L' } }] }]
+  转发节点 = [{ sender: { nickname: '阿甲' }, content: [{ type: 'forward', data: { id: 'fw-inner-3L' } }] }]
   私聊消息人 = 789
   私聊消息段 = [{ type: 'forward', data: { id: 'fw-outer3' } }]
   私聊消息id = 9055
@@ -1316,10 +1325,16 @@ const r8 = await 闸6.execute({ reply: false, reason: '在跟别人聊' })
   const 深文 = String(转进的.at(-1)?.content?.[0]?.text || '')
   报('三层的转发：第三层的话也看得到（issue #13）', 深文.includes('第三层的话'), 深文.slice(0, 200))
 
-  // ②：第四层实在套太深 → 截断时必须带上「还有几条」
-  深层节点 = [{ sender: { nickname: '阿戊' }, content: [{ type: 'forward', data: { id: 'fw-inner' } }] }]
+  // ②：第四层实在套太深 → 截断时必须带上「还有几条」。
+  //   ⚠ 1.7.0 起成功也缓存（存节点、10 分钟）—— ①那条链（fw-inner-3L → fw-deep-3L）已全部进缓存，
+  //   在它上面加一层永远走不到第 4 层。所以从外到内**整套换新 id**。
+  转发节点 = [{ sender: { nickname: '阿甲' }, content: [{ type: 'forward', data: { id: 'fw-inner-4L' } }] }]
+  内层节点 = [{ sender: { nickname: '阿丙' }, content: [{ type: 'forward', data: { id: 'fw-deep-4L' } }] }]
+  深层节点 = [{ sender: { nickname: '阿丁' }, content: [{ type: 'forward', data: { id: 'fw-loop-4L' } }] }]
+  私聊消息人 = 789
   私聊消息id = 9056
   私聊消息时间 = Math.floor(Date.now() / 1000) + 740
+  私聊消息段 = [{ type: 'forward', data: { id: 'fw-outer4L' } }]
   await 轮询回调()
   await new Promise((r) => setTimeout(r, 80))
   const 截断文 = String(转进的.at(-1)?.content?.[0]?.text || '')
@@ -1475,7 +1490,9 @@ async function 重启拉取(水位值, 已转, id, time) {
   writeFileSync(状态文件, JSON.stringify({ 上次: { '私聊:123': 水位值 }, 已转 }), 'utf8')
   私聊消息人 = 123; 私聊消息段 = null; 私聊消息文本 = '重启恢复测试'; 私聊消息id = id; 私聊消息时间 = time
   let tick
-  模.apply({ ...ctx, on: () => () => {}, webServer: { register: () => () => {} }, interval: (fn) => { tick = fn; return () => {} } })
+  // ⭐ 1.7.2（DSH 0.4）：timer 走 ctx.get('std:timer' / 'timer')，不再读 ctx.interval
+  模.apply({ ...ctx, on: () => () => {}, webServer: { register: () => () => {} },
+    get: (名) => (名 === 'std:timer' || 名 === 'timer' ? { interval: (fn) => { tick = fn; return () => {} } } : ctx.get(名)) })
   const before = 转进的.length
   tick()
   await new Promise((resolve) => setTimeout(resolve, 100))
@@ -1499,7 +1516,8 @@ async function 重启拉取(水位值, 已转, id, time) {
     version: 1,
     record: { identity: {}, rows: { subagent: { val: { identity: { mode: 'continuable', label: '刷B站' } } } } },
   }), 'utf8')
-  模.apply({ ...ctx, on: () => () => {}, webServer: { register: () => () => {} }, interval: () => () => {} })
+  模.apply({ ...ctx, on: () => () => {}, webServer: { register: () => () => {} },
+    get: (名) => (名 === 'std:timer' || 名 === 'timer' ? { interval: () => () => {} } : ctx.get(名)) })
   await new Promise((resolve) => setTimeout(resolve, 50))
   存储.length = 0
   await 路由.get('/dsh-qq-bridge/state')([], fakeRes)

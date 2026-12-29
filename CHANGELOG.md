@@ -1,3 +1,23 @@
+## 1.7.2 — 2026-12-29
+
+**DSH 0.4.0 兼容：timer 迁到 `std:timer`、`Workspace.path` 没了、人设挂不上的误判**
+
+- 🐞 **DSH 升到 0.4.0 后整个插件不激活**：
+  `pending (waiting for service: timer)` —— 官方把 timer 服务键从 `timer` 迁到了 `std:timer`
+  （升级指南 v0.4.0-alpha.2/cordis-std-timer），还写旧键的插件会永远 pending。
+  现在 **inject 里不再硬依赖 timer**（写哪个键都会在另一边 pending），运行时
+  `ctx.get('std:timer') || ctx.get('timer')` 哪个有用哪个 —— 0.4 和 0.3 及以前都能跑。
+- 🐞 **`Workspace.path` 在 0.4 没了**：工作区改成「拥有一个环境」，目录从
+  `registry.environments.mainDirectory(workspace.defaultEnvironmentId)` 拿（升级指南
+  v0.4.0-alpha.1/workspace-environment）。「找本地图」那段两头都认：老版 `w.path`、
+  新版 `defaultEnvironmentId`，哪边都不会静默找不到。
+- 🐞 **人设挂不上系统提示词的误判**（issue #49）：`进没进()` 里六种装配候选是**当场构造**成数组的，
+  其中 `{ scope: ctx.scope }` 在插件自己的 Context 上读一下就抛 `cannot get property "scope" without inject`
+  —— 这一抛在 try 外面，数组造不出来，六种写法一个都没试过，外层就判了「挂不上」。
+  现在每个候选**现造**（thunk），谁抛就跳过谁。
+- 🧪 新增 `tests/DSH04定时器.test.mjs`（5 条：0.4 优先 / 0.3 退回 / 都没有不炸 / get 抛不炸 /
+  inject 里不许再写 timer）、`tests/DSH04工作区.test.mjs`（2 条）。
+
 ## 1.7.1 — 2026-12-13
 
 **一轮卡在「问你一个问题」上永不结束，整条 QQ 通道看起来不回消息**

@@ -40,9 +40,16 @@ async function fixture(options = {}) {
     const agent = { session: { id: 'session-X' }, followup: m => { calls.push(m); return follow(m) },
       ctx: { tools: { register(tool) { tools.push(tool); return () => {} } } } }
     const bridge = host.apply({ effect(fn) { effects.push(fn()) }, on: () => () => {}, webServer: { register() {} },
-      interval(fn, ms) { tick = fn; interval = ms; return () => { stopped = true } }, agents: { get: () => agent },
+      // ⭐ 1.7.2：DSH 0.4 里 timer 键迁到 std:timer —— 假宿主得两个键都提供（取定时器哪个有用哪个）
+      interval(fn, ms) { tick = fn; interval = ms; return () => { stopped = true } },
+      get(key) {
+        const timerApi = { interval(fn, ms) { tick = fn; interval = ms; return () => { stopped = true } } }
+        if (key === 'std:timer' || key === 'timer') return timerApi
+        return undefined
+      },
+      agents: { get: () => agent },
       attachments: { admitPromptContent: content => admit(content) }, sessions: { flush: () => flush() },
-      logger: { info: msg => logs.push(msg) }, get() {} })
+      logger: { info: msg => logs.push(msg) } })
     const instance = { calls, tools, logs, bridge, tick: () => tick(), interval,
       dispose: () => effects.forEach(fn => fn?.()), stopped: () => stopped,
       follow: fn => { follow = fn }, admit: fn => { admit = fn }, flush: fn => { flush = fn } }

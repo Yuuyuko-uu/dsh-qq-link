@@ -21,10 +21,14 @@ async function scenario(label, run) {
   host.apply({
     effect: (fn) => { const dispose = fn(); effects.push(dispose) },
     on: () => () => {}, webServer: { register() {} },
-    interval: (fn) => { tick = fn; return () => { stopped = true } },
+    // ⭐ 1.7.2：DSH 0.4 里 timer 键迁到 std:timer —— 假宿主两个键都提供
+    get: (key) => {
+      if (key === 'std:timer' || key === 'timer') return { interval: (fn) => { tick = fn; return () => { stopped = true } } }
+      return undefined
+    },
     attachments: { admitPromptContent: (content) => admitImpl(content) },
     agents: { get: () => agent }, sessions: { flush: async () => {} },
-    logger: { info() {} }, get() {},
+    logger: { info() {} },
   })
   const message = { user_id: 123, time: 9999999999, message_id: count, message: [{ type: 'text', data: { text: 'synthetic' } }] }
   const response = (messages = [message]) => ({ json: async () => ({ status: 'ok', data: { messages } }) })
