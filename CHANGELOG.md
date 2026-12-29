@@ -1,3 +1,11 @@
+## 1.7.2-dsh04.1 — 2026-12-29
+
+**兼容 DSH 0.4.0-rc.1**
+
+- DSH 0.4 把 `timer` 服务键改成 `std:timer`；不改 `inject` 会让整个插件一直 pending、配置页打不开。现在不再硬注入 timer 键：能用宿主混入的 `ctx.interval` 就用，否则退回 Node 原生 `setInterval`（`unref`，卸载时清理），0.2 / 0.3 / 0.4 都能跑。
+- DSH 0.4 移除了 `connection.requestRejection(req)`，改用 `connection.admit(req)` → `{ peer }` 或 `{ rejection }`。管理接口现在同时识别新旧两种鉴权，并在 401 / 403 / 503 时拒绝。
+- 自测更新 inject 断言并覆盖新的 `connection.admit` 鉴权路径；在 DSH 0.4.0-rc.1 上实测插件正常启动并用 Node setInterval 轮询。其余行为不变。
+
 ## 1.7.1 — 2026-12-13
 
 **一轮卡在「问你一个问题」上永不结束，整条 QQ 通道看起来不回消息**
@@ -1220,4 +1228,3 @@
 - 说明和设置页里的「大肥鱼 × 对方」全部改成「你自己要的那一间」——别人装了看得懂。
 - 后端表更正：**SnowLuma 和 NapCat 都是测过的**（之前把 NapCat 写成"未实测"，是写错了）。
 - 设置页文案里误留的 markdown 星号（`**一整轮**`）去掉，免得原样显示成星号。
-
