@@ -121,9 +121,9 @@ const 模 = await import(new URL('../lib/host.js', import.meta.url).href + '?v='
 
 // ---------- 纯函数 ----------
 报('名字导出', 模.name === 'qq-bridge', 模.name)
-报('inject 只列离不开的服务（sessionTitle 缺了也不该卡住插件）',
-  Array.isArray(模.inject) && 模.inject.join() === 'agents,sessions,webServer,timer,workspaceRegistry,attachments,tools'
-    && !模.inject.includes('sessionTitle'), String(模.inject))
+报('inject 只列离不开的服务（sessionTitle 缺了也不该卡住插件；不依赖会被 DSH 0.4 改名的 timer 键）',
+  Array.isArray(模.inject) && 模.inject.join() === 'agents,sessions,webServer,workspaceRegistry,attachments,tools'
+    && !模.inject.includes('sessionTitle') && !模.inject.includes('timer') && !模.inject.includes('std:timer'), String(模.inject))
 
 const 块 = (type, text) => ({ type, text })
 const 正文 = 模.提取正文({ content: [块('reasoning', '想一下'), 块('text', '第一条\n第二条'), 块('image', ''), 块('text', '第三条')] })
@@ -311,6 +311,28 @@ await 路由.get('/dsh-qq-bridge/state')([], fakeRes)
 存储.length = 0
 await 路由.get('/dsh-qq-bridge/state')([], fakeRes)
 报('1.5.0 管理接口：宿主没意见 → 照常放行', 存储[0] && 存储[0].ok === true, JSON.stringify(Object.keys(存储[0] || {})))
+
+// DSH 0.4：requestRejection 换成了 admit(req) → { peer } | { rejection }
+delete 假连接.requestRejection
+假连接.admit = () => ({ rejection: 403 })
+存储.length = 0
+await 路由.get('/dsh-qq-bridge/save')([JSON.stringify({ 总开关: true })], fakeRes)
+报('DSH 0.4 admit 403 → 拒，而且不落配置',
+  存储[0] && 存储[0].ok === false && 存储[0].说 === 'management_forbidden', JSON.stringify(存储[0]))
+假连接.admit = () => ({ rejection: 401 })
+存储.length = 0
+await 路由.get('/dsh-qq-bridge/state')([], fakeRes)
+报('DSH 0.4 admit 401 → 拒 /state',
+  存储[0] && 存储[0].ok === false && 存储[0].说 === 'authentication_required', JSON.stringify(存储[0]))
+假连接.admit = () => ({ rejection: 503 })
+存储.length = 0
+await 路由.get('/dsh-qq-bridge/state')([], fakeRes)
+报('DSH 0.4 admit 503 → 原样说明鉴权不可用',
+  存储[0] && 存储[0].ok === false && 存储[0].说 === 'authentication_unavailable', JSON.stringify(存储[0]))
+假连接.admit = () => ({ peer: {} })
+存储.length = 0
+await 路由.get('/dsh-qq-bridge/state')([], fakeRes)
+报('DSH 0.4 admit 放行 → 正常进接口', 存储[0] && 存储[0].ok === true, JSON.stringify(Object.keys(存储[0] || {})))
 
 // ⑨ QQ → DSH：/receive 把她说的话转进目标会话（followup）
 const 收 = (body) => {
